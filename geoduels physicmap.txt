@@ -1,0 +1,167 @@
+// ==UserScript==
+// @name         GeoDuels Physical Map + Cities Overlay (Solo Only)
+// @namespace    http://tampermonkey.net/
+// @version      1.4
+// @description  world map key - j for open/close
+// @author       You
+// @match        *://*.geoduels.io/*
+// @grant        none
+// ==/UserScript==
+
+(function() {
+    'use strict';
+
+    let mapContainer = null;
+    let isMapVisible = false;
+
+    function checkIsSingleplayer() {
+        if (window.location.href.toLowerCase().includes('solo')) return true;
+        return (document.body && document.body.innerHTML.toLowerCase().includes('solo'));
+    }
+
+    function showSpWarning() {
+        let warning = document.getElementById('sp-warning-toast');
+        if (!warning) {
+            warning = document.createElement('div');
+            warning.id = 'sp-warning-toast';
+            warning.style.position = 'fixed';
+            warning.style.top = '20px';
+            warning.style.left = '50%';
+            warning.style.transform = 'translateX(-50%)';
+            warning.style.backgroundColor = '#ff4c4c';
+            warning.style.color = '#fff';
+            warning.style.padding = '12px 24px';
+            warning.style.borderRadius = '6px';
+            warning.style.zIndex = '9999999';
+            warning.style.fontFamily = "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+            warning.style.fontWeight = 'bold';
+            warning.style.fontSize = '14px';
+            warning.style.pointerEvents = 'none';
+            warning.style.boxShadow = '0 4px 15px rgba(0,0,0,0.5)';
+            warning.style.textTransform = 'uppercase';
+            warning.style.transition = 'opacity 0.3s ease-in-out';
+            warning.innerText = 'Карта доступна только в СОЛО-режиме!';
+            document.body.appendChild(warning);
+        }
+
+        warning.style.display = 'block';
+        setTimeout(() => { warning.style.opacity = '1'; }, 10);
+
+        setTimeout(() => {
+            warning.style.opacity = '0';
+            setTimeout(() => { warning.style.display = 'none'; }, 300);
+        }, 3000);
+    }
+
+    function createMap() {
+        mapContainer = document.createElement('div');
+        mapContainer.id = 'custom-physical-map-container';
+        mapContainer.style.position = 'fixed';
+        mapContainer.style.top = '0';
+        mapContainer.style.left = '0';
+        mapContainer.style.width = '100vw';
+        mapContainer.style.height = '100vh';
+        mapContainer.style.zIndex = '9999999';
+        mapContainer.style.backgroundColor = 'rgba(0, 0, 0, 0.85)';
+        mapContainer.style.display = 'none';
+        mapContainer.style.justifyContent = 'center';
+        mapContainer.style.alignItems = 'center';
+
+        mapContainer.addEventListener('click', function(e) {
+            if (e.target === mapContainer) {
+                toggleMap();
+            }
+        });
+
+        const iframe = document.createElement('iframe');
+        iframe.style.width = '90%';
+        iframe.style.height = '90%';
+        iframe.style.border = '3px solid #e4a325';
+        iframe.style.borderRadius = '8px';
+        iframe.style.boxShadow = '0 10px 30px rgba(0,0,0,0.9)';
+
+        const iframeHtml = `
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+                <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+                <style>
+                    body, html { margin: 0; padding: 0; height: 100%; background: #a5d3ed; }
+                    #map { height: 100%; width: 100%; background: #a5d3ed; }
+                </style>
+            </head>
+            <body>
+                <div id="map"></div>
+                <script>
+                    var map = L.map('map', {
+                        center: [20, 0],
+                        zoom: 3,
+                        maxZoom: 9
+                    });
+
+                    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}', {
+                        attribution: 'Tiles &copy; Esri',
+                        maxZoom: 9
+                    }).addTo(map);
+
+                    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+                        maxZoom: 9
+                    }).addTo(map);
+
+                    document.addEventListener('keydown', function(e) {
+                        if (e.code === 'KeyJ' || e.key.toLowerCase() === 'j' || e.key.toLowerCase() === 'о') {
+                            window.parent.postMessage('closeTopoMap', '*');
+                        }
+                    });
+                </script>
+            </body>
+            </html>
+        `;
+        iframe.srcdoc = iframeHtml;
+        mapContainer.appendChild(iframe);
+
+        const hint = document.createElement('div');
+        hint.innerText = 'key - j (open close) ';
+        hint.style.position = 'absolute';
+        hint.style.bottom = '15px';
+        hint.style.color = '#8a9199';
+        hint.style.fontFamily = "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+        hint.style.fontSize = '14px';
+        hint.style.pointerEvents = 'none';
+        mapContainer.appendChild(hint);
+
+        document.body.appendChild(mapContainer);
+    }
+
+    function toggleMap() {
+        if (!mapContainer) {
+            createMap();
+        }
+        isMapVisible = !isMapVisible;
+        mapContainer.style.display = isMapVisible ? 'flex' : 'none';
+    }
+
+    window.addEventListener('message', function(e) {
+        if (e.data === 'closeTopoMap' && isMapVisible) {
+            toggleMap();
+        }
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+            return;
+        }
+
+        if (e.code === 'KeyJ' || e.key.toLowerCase() === 'j' || e.key.toLowerCase() === 'о') {
+            e.preventDefault();
+
+            if (!checkIsSingleplayer()) {
+                showSpWarning();
+                return;
+            }
+
+            toggleMap();
+        }
+    });
+})();
